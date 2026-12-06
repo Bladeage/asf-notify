@@ -3,6 +3,25 @@
 All notable changes to ASFNotify are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/); the version numbers match the plugin's assembly version.
 
+## [2.0.0.0] – 2026-12-06
+
+Ported to ArchiSteamFarm V7. V7 reworked the plugin API, so this release only runs on V7 and 1.4.x
+only on V6.
+
+### Changed
+- **Built against ASF V7.0.0.11 on .NET 11.** All plugin hooks take the new trailing `CancellationToken`,
+  `IBotCommand2`/`IBotTradeOffer2` became `IBotCommand`/`IBotTradeOffer`, and the extracted enums
+  (`EBotUserAccess`, `ETradeResult`, `EUserNotification`) are used directly.
+- **Gift and account-alert counts are read from Steam directly.** V7 made ASF's `UserNotificationsCallback`
+  internal, which the old reflection path depended on. A small `ClientMsgHandler` now reads the pending
+  counts from the `ClientUserNotifications` message itself, so the reflection and its per-login fallback
+  are gone. Deduplication by pending count works as before.
+
+### Fixed
+- **No more `MissingMethodException` in the official (trimmed) ASF container.** `ConcurrentDictionary`
+  `AddOrUpdate`, `GetOrAdd` and `TryUpdate` are trimmed away there because ASF never calls them; the plugin
+  now sticks to members ASF itself uses. (Prepared as 1.4.2.0, never released.)
+
 ## [1.4.1.0] – 2026-07-19
 
 Tells free promos, real gifts, key redemptions and purchases apart.

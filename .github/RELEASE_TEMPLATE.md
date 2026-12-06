@@ -15,6 +15,6 @@ You can verify the download against `SHA512SUMS`.
 
 ### Compatibility
 
-Built against **ArchiSteamFarm V6.3.7.0** (.NET 10); use a build matching your ASF major version. With plugin updates enabled (`PluginsUpdateMode`), ASF updates ASFNotify automatically from these releases.
+Built against **ArchiSteamFarm V7.0.0.11** (.NET 11); use a build matching your ASF major version. With plugin updates enabled (`PluginsUpdateMode`), ASF updates ASFNotify automatically from these releases.
 
 📖 **Full documentation — all events, config reference, backend setup & FAQ: [README](https://github.com/Bladeage/asf-notify#readme)**

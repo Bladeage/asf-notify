@@ -20,7 +20,7 @@ internal sealed class NtfyNotifier : INotifier {
 		// titles survive - HTTP headers would be latin-1. The topic is the LAST path segment; anything
 		// before it is a reverse-proxy subpath and stays part of the base URL.
 		string path = url.AbsolutePath.Trim('/');
-		int lastSlash = path.LastIndexOf('/');
+		int lastSlash = path.LastIndexOf('/', StringComparison.Ordinal);
 		string topic = lastSlash >= 0 ? path[(lastSlash + 1)..] : path;
 		string authority = url.GetLeftPart(UriPartial.Authority);
 		Uri baseUrl = new(lastSlash >= 0 ? $"{authority}/{path[..lastSlash]}" : authority);

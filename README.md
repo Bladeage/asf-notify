@@ -3,8 +3,8 @@
 Push notifications for [ArchiSteamFarm](https://github.com/JustArchiNET/ArchiSteamFarm).
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE.txt)
-[![ASF](https://img.shields.io/badge/ArchiSteamFarm-V6.3.7.0%2B-blueviolet.svg)](https://github.com/JustArchiNET/ArchiSteamFarm)
-[![.NET](https://img.shields.io/badge/.NET-10-512BD4.svg)](https://dotnet.microsoft.com/)
+[![ASF](https://img.shields.io/badge/ArchiSteamFarm-V7.0.0.11%2B-blueviolet.svg)](https://github.com/JustArchiNET/ArchiSteamFarm)
+[![.NET](https://img.shields.io/badge/.NET-11-512BD4.svg)](https://dotnet.microsoft.com/)
 
 ASFNotify is a third-party ASF plugin that sends you a push when something happens to one of your bots: it gets disconnected, needs re-authentication, finishes farming, and so on. Handy if you run ASF headless with a bunch of accounts and don't want to watch the logs to notice a bot dropped off.
 
@@ -133,7 +133,7 @@ A few things worth knowing:
 
 ## Requirements & compatibility
 
-- ArchiSteamFarm V6.3.7.0 (the version this build targets) or a compatible V6.3.x release on .NET 10. Verified live against V6.3.8.0.
+- ArchiSteamFarm V7.0.0.11 (the version this build targets) or a compatible V7.x release on .NET 11. Verified live against V7.0.0.11. ASF V7 changed the plugin API, so V6 needs ASFNotify 1.4.x.
 - Any ASF variant/OS that loads plugins (generic `linux-x64`/Docker, `win-x64`, etc.). Only one managed DLL is deployed and there are no native dependencies.
 - ASF loads a plugin only if it was built against a compatible major version. If you move ASF across a major version, grab a matching ASFNotify build.
 
@@ -365,7 +365,7 @@ ASFNotify implements ASF's `IGitHubPluginUpdates` interface (`RepositoryName = "
 
 ## Building from source
 
-You need the .NET 10 SDK, or just Docker. ArchiSteamFarm is a git submodule pinned to the targeted ASF version.
+You need the .NET 11 SDK, or just Docker. ArchiSteamFarm is a git submodule pinned to the targeted ASF version.
 
 ```bash
 git clone --recursive https://github.com/Bladeage/asf-notify.git
@@ -386,7 +386,7 @@ git submodule update --init --recursive
 ```bash
 docker run --rm -v "$PWD:/src" -w /src -u "$(id -u):$(id -g)" \
   -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp \
-  mcr.microsoft.com/dotnet/sdk:10.0 \
+  mcr.microsoft.com/dotnet/sdk:11.0 \
   dotnet publish ASFNotify -c Release -o out
 ```
 
@@ -464,7 +464,7 @@ No. `BotAdded` suppresses the startup burst (the one-per-bot batch while ASF loa
 They're sent synchronously (with a short timeout) when ASF signals the update finished, rather than through the background queue, so they go out before the process restarts. They're server-scoped (labelled `ASF`) and use the global config only.
 
 **Which ASF version do I need?**
-A V6.3.x release on .NET 10 (this build targets V6.3.7.0, verified against V6.3.8.0). Plugins must match ASF's major version.
+A V7.x release on .NET 11 (this build targets V7.0.0.11, verified against it). Plugins must match ASF's major version; for ASF V6 use ASFNotify 1.4.x.
 
 **How do I test that it delivers?**
 Send `notifytest` (Master access). It pushes a test through every configured backend and reports `OK`/`FAILED` per backend.

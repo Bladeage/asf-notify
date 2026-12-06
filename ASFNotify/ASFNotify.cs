@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,7 +24,7 @@ namespace ASFNotify;
 
 #pragma warning disable CA1812 // ASF instantiates this class via reflection
 [UsedImplicitly]
-internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInfo, IBotModules, IBotCommand2, IBotSteamClient, IBotTradeOffer2, IBotTradeOfferResults, IBotUserNotifications, IUpdateAware, IGitHubPluginUpdates {
+internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInfo, IBotModules, IBotCommand, IBotSteamClient, IBotTradeOffer, IBotTradeOfferResults, IUpdateAware, IGitHubPluginUpdates {
 	private const string ConfigKey = nameof(ASFNotify);
 	private const string ServerLabel = "ASF";
 	private const int StartupGraceSeconds = 60;
@@ -72,15 +71,6 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		EResult.TwoFactorCodeMismatch,
 		EResult.AccessDenied
 	];
-
-	// The per-type notification counts on UserNotificationsCallback are internal; reading them via
-	// reflection is what makes gift/alert deduplication possible. The member is used by ASF itself so
-	// it survives trimming; if it ever disappears, OnBotUserNotifications takes over as fallback.
-	private static readonly FieldInfo? NotificationCountsField = typeof(UserNotificationsCallback).GetField("Notifications", BindingFlags.Instance | BindingFlags.NonPublic);
-
-	private static bool NotificationCountsBroken;
-
-	private static bool UserNotificationCountsUsable => (NotificationCountsField != null) && !NotificationCountsBroken;
 
 	private readonly ConcurrentDictionary<string, PluginConfig> BotConfigs = new(StringComparer.OrdinalIgnoreCase);
 
@@ -134,7 +124,7 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 	private NotificationDispatcher? Dispatcher;
 	private PluginConfig? GlobalConfig;
 
-	public Task OnASFInit(IReadOnlyDictionary<string, JsonElement>? additionalConfigProperties = null) {
+	public Task OnASFInit(IReadOnlyDictionary<string, JsonElement>? additionalConfigProperties = null, CancellationToken cancellationToken = default) {
 		GlobalConfig = ParseConfig(additionalConfigProperties);
 		Dispatcher = new NotificationDispatcher(Notifiers);
 
@@ -154,13 +144,13 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		return Task.CompletedTask;
 	}
 
-	public Task OnLoaded() {
+	public Task OnLoaded(CancellationToken cancellationToken = default) {
 		ASF.ArchiLogger.LogGenericInfo($"[ASFNotify] v{Version} loaded.");
 
 		return Task.CompletedTask;
 	}
 
-	public Task OnBotInit(Bot bot) {
+	public Task OnBotInit(Bot bot, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		if (!IsWithinStartupGrace()) {
@@ -170,7 +160,7 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		return Task.CompletedTask;
 	}
 
-	public Task OnBotDestroy(Bot bot) {
+	public Task OnBotDestroy(Bot bot, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		// Only fires on config deletion/rename, not on shutdown - so this is a real removal.
@@ -198,7 +188,7 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		return Task.CompletedTask;
 	}
 
-	public Task OnBotInitModules(Bot bot, IReadOnlyDictionary<string, JsonElement>? additionalConfigProperties = null) {
+	public Task OnBotInitModules(Bot bot, IReadOnlyDictionary<string, JsonElement>? additionalConfigProperties = null, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		PluginConfig? config = ParseConfig(additionalConfigProperties);
@@ -212,7 +202,7 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		return Task.CompletedTask;
 	}
 
-	public Task OnBotLoggedOn(Bot bot) {
+	public Task OnBotLoggedOn(Bot bot, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		CancelPendingDisconnect(bot);
@@ -228,7 +218,7 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		return Task.CompletedTask;
 	}
 
-	public Task OnBotDisconnected(Bot bot, EResult reason) {
+	public Task OnBotDisconnected(Bot bot, EResult reason, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		// EResult.OK means ASF disconnected on purpose (shutdown, command, reconnect).
@@ -325,7 +315,7 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		});
 	}
 
-	public Task OnBotFarmingStarted(Bot bot) {
+	public Task OnBotFarmingStarted(Bot bot, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		CancelPendingFarmingStopped(bot);
@@ -346,7 +336,7 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		return Task.CompletedTask;
 	}
 
-	public Task OnBotFarmingFinished(Bot bot, bool farmedSomething) {
+	public Task OnBotFarmingFinished(Bot bot, bool farmedSomething, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		CancelPendingFarmingStopped(bot);
@@ -372,7 +362,7 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		return Task.CompletedTask;
 	}
 
-	public Task OnBotFarmingStopped(Bot bot) {
+	public Task OnBotFarmingStopped(Bot bot, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 
 		if (FarmingTrackers.TryGetValue(bot.BotName, out FarmingTracker? tracker)) {
@@ -434,13 +424,13 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		}
 	}
 
-	public Task<bool> OnBotTradeOffer(Bot bot, TradeOffer tradeOffer, ParseTradeResult.EResult asfResult) {
+	public Task<bool> OnBotTradeOffer(Bot bot, TradeOffer tradeOffer, ETradeResult asfResult, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 		ArgumentNullException.ThrowIfNull(tradeOffer);
 
 		// Offers ASF resolves on its own are covered by TradeAccepted/TradeRefused; the only offer that
 		// needs a human is one ASF leaves pending (Ignored), and each one is announced exactly once.
-		if (asfResult == ParseTradeResult.EResult.Ignored) {
+		if (asfResult == ETradeResult.Ignored) {
 			// TryAdd instead of GetOrAdd: see the trimming note on the fields above. If a parallel call
 			// won the race, take whatever is in the map so both callers share one announced-offer set.
 			if (!AnnouncedPendingTrades.TryGetValue(bot.BotName, out ConcurrentDictionary<ulong, bool>? announced)) {
@@ -463,14 +453,14 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		return Task.FromResult(false);
 	}
 
-	public Task OnBotTradeOfferResults(Bot bot, IReadOnlyCollection<ParseTradeResult> tradeResults) {
+	public Task OnBotTradeOfferResults(Bot bot, IReadOnlyCollection<ParseTradeResult> tradeResults, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 		ArgumentNullException.ThrowIfNull(tradeResults);
 
 		// Ignored is deliberately not counted here: ASF leaves those offers pending, which is the new
 		// TradeOffer event's story, not a refusal.
-		int accepted = tradeResults.Count(static result => result.Result == ParseTradeResult.EResult.Accepted);
-		int refused = tradeResults.Count(static result => result.Result is ParseTradeResult.EResult.Rejected or ParseTradeResult.EResult.Blacklisted);
+		int accepted = tradeResults.Count(static result => result.Result == ETradeResult.Accepted);
+		int refused = tradeResults.Count(static result => result.Result is ETradeResult.Rejected or ETradeResult.Blacklisted);
 
 		if (accepted > 0) {
 			Report(bot, EEventType.TradeAccepted, ENotificationPriority.Normal, $"Bot {bot.BotName} accepted {accepted} trade offer(s).");
@@ -483,80 +473,44 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		return Task.CompletedTask;
 	}
 
-	public Task OnBotUserNotifications(Bot bot, IReadOnlyCollection<UserNotificationsCallback.EUserNotification> newNotifications) {
+	// ASF V7 made UserNotificationsCallback internal, so the pending gift/alert counts come from our own
+	// handler reading the raw ClientUserNotifications message (see UserNotificationsHandler).
+	public Task<IReadOnlyCollection<ClientMsgHandler>?> OnBotSteamHandlersInit(Bot bot, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
-		ArgumentNullException.ThrowIfNull(newNotifications);
 
-		// ASF forgets its notification counts on every disconnect, so this hook re-announces the same
-		// pending gift/alert at each login. The count diff in OnUserNotificationCounts is the preferred
-		// path; this one only kicks in when the counts can't be read.
-		if (UserNotificationCountsUsable) {
-			return Task.CompletedTask;
-		}
-
-		if (newNotifications.Contains(UserNotificationsCallback.EUserNotification.Gifts)) {
-			Report(bot, EEventType.GiftReceived, ENotificationPriority.Normal, $"Bot {bot.BotName} has new items waiting in its gift inbox (gifts or guest passes).");
-		}
-
-		if (newNotifications.Contains(UserNotificationsCallback.EUserNotification.AccountAlerts)) {
-			Report(bot, EEventType.AccountAlert, ENotificationPriority.High, $"Steam raised an account alert for bot {bot.BotName}.");
-		}
-
-		return Task.CompletedTask;
+		return Task.FromResult<IReadOnlyCollection<ClientMsgHandler>?>([new UserNotificationsHandler(counts => OnUserNotificationCounts(bot, counts))]);
 	}
 
-	public Task<IReadOnlyCollection<ClientMsgHandler>?> OnBotSteamHandlersInit(Bot bot) => Task.FromResult<IReadOnlyCollection<ClientMsgHandler>?>(null);
-
-	public Task OnBotSteamCallbacksInit(Bot bot, CallbackManager callbackManager) {
+	public Task OnBotSteamCallbacksInit(Bot bot, CallbackManager callbackManager, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 		ArgumentNullException.ThrowIfNull(callbackManager);
 
 		callbackManager.Subscribe<SteamApps.LicenseListCallback>(callback => OnLicenseList(bot, callback));
-		callbackManager.Subscribe<UserNotificationsCallback>(callback => OnUserNotificationCounts(bot, callback));
 
 		return Task.CompletedTask;
 	}
 
-	private void OnUserNotificationCounts(Bot bot, UserNotificationsCallback callback) {
-		if (!UserNotificationCountsUsable) {
-			return;
-		}
-
-		Dictionary<UserNotificationsCallback.EUserNotification, uint>? counts;
-
-		try {
-			counts = NotificationCountsField!.GetValue(callback) as Dictionary<UserNotificationsCallback.EUserNotification, uint>;
-		} catch (Exception e) {
-			ASF.ArchiLogger.LogGenericWarningException(e);
-
-			counts = null;
-		}
-
-		if (counts == null) {
-			NotificationCountsBroken = true;
-			ASF.ArchiLogger.LogGenericWarning("[ASFNotify] Cannot read Steam notification counts; gift/alert notifications fall back to per-login reporting.");
-
-			return;
-		}
-
+	// Runs on SteamKit's network thread; everything below only touches concurrent dictionaries and the
+	// dispatcher queue, so that's fine.
+	private void OnUserNotificationCounts(Bot bot, IReadOnlyDictionary<EUserNotification, uint> counts) {
 		// A dropping pending-gift count means an inbox item was just accepted - remembered briefly so the
 		// license classifier can tell a gift from a free-package claim. Must happen before the delta
 		// report below updates the baseline.
-		if (counts.TryGetValue(UserNotificationsCallback.EUserNotification.Gifts, out uint giftCount) && (giftCount < GiftCounts.GetValueOrDefault(bot.BotName))) {
+		if (counts.TryGetValue(EUserNotification.Gifts, out uint giftCount) && (giftCount < GiftCounts.GetValueOrDefault(bot.BotName))) {
 			GiftDropAt[bot.BotName] = DateTime.UtcNow;
 		}
 
 		// The inbox counter can't tell a real gift from a guest pass; the wording stays honest and the
 		// license classification reports the truth once the item is accepted.
-		ReportNotificationDelta(bot, UserNotificationsCallback.EUserNotification.Gifts, counts, GiftCounts, EEventType.GiftReceived, ENotificationPriority.Normal, static (botName, delta) => delta == 1 ? $"Bot {botName} has a new item waiting in its gift inbox (a gift or guest pass)." : $"Bot {botName} has {delta} new items waiting in its gift inbox (gifts or guest passes).");
-		ReportNotificationDelta(bot, UserNotificationsCallback.EUserNotification.AccountAlerts, counts, AlertCounts, EEventType.AccountAlert, ENotificationPriority.High, static (botName, delta) => delta == 1 ? $"Steam raised an account alert for bot {botName}." : $"Steam raised {delta} account alerts for bot {botName}.");
+		ReportNotificationDelta(bot, EUserNotification.Gifts, counts, GiftCounts, EEventType.GiftReceived, ENotificationPriority.Normal, static (botName, delta) => delta == 1 ? $"Bot {botName} has a new item waiting in its gift inbox (a gift or guest pass)." : $"Bot {botName} has {delta} new items waiting in its gift inbox (gifts or guest passes).");
+		ReportNotificationDelta(bot, EUserNotification.AccountAlerts, counts, AlertCounts, EEventType.AccountAlert, ENotificationPriority.High, static (botName, delta) => delta == 1 ? $"Steam raised an account alert for bot {botName}." : $"Steam raised {delta} account alerts for bot {botName}.");
 	}
 
 	// Reports only when the pending count RISES above the last seen value; a drop (claimed/read) just
 	// lowers the baseline silently. The baseline is in-memory, so after an ASF restart a still-pending
 	// item is re-announced exactly once - a reminder rather than a bug, and it also covers items that
 	// arrived while ASF was down.
-	private void ReportNotificationDelta(Bot bot, UserNotificationsCallback.EUserNotification type, Dictionary<UserNotificationsCallback.EUserNotification, uint> counts, ConcurrentDictionary<string, uint> baselines, EEventType eventType, ENotificationPriority priority, Func<string, uint, string> messageFactory) {
+	private void ReportNotificationDelta(Bot bot, EUserNotification type, IReadOnlyDictionary<EUserNotification, uint> counts, ConcurrentDictionary<string, uint> baselines, EEventType eventType, ENotificationPriority priority, Func<string, uint, string> messageFactory) {
 		// Some callback variants carry only a subset of types; an absent type means "no news", not zero.
 		if (!counts.TryGetValue(type, out uint count)) {
 			return;
@@ -732,20 +686,20 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		};
 	}
 
-	public Task OnUpdateProceeding(Version currentVersion, Version newVersion) => Task.CompletedTask;
+	public Task OnUpdateProceeding(Version currentVersion, Version newVersion, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-	public Task OnUpdateFinished(Version currentVersion, Version newVersion) {
+	public Task OnUpdateFinished(Version currentVersion, Version newVersion, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(currentVersion);
 		ArgumentNullException.ThrowIfNull(newVersion);
 
 		return SendGlobalAsync(EEventType.AsfUpdated, ENotificationPriority.High, "🆙 ASF updated", $"ArchiSteamFarm updated from {currentVersion} to {newVersion}. Restarting…");
 	}
 
-	public Task OnPluginUpdateProceeding() => Task.CompletedTask;
+	public Task OnPluginUpdateProceeding(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
-	public Task OnPluginUpdateFinished() => SendGlobalAsync(EEventType.PluginUpdated, ENotificationPriority.Normal, "🆙 ASFNotify updated", "ASFNotify was updated. Restarting to apply the new version.");
+	public Task OnPluginUpdateFinished(CancellationToken cancellationToken = default) => SendGlobalAsync(EEventType.PluginUpdated, ENotificationPriority.Normal, "🆙 ASFNotify updated", "ASFNotify was updated. Restarting to apply the new version.");
 
-	public async Task<string?> OnBotCommand(Bot bot, EAccess access, string message, string[] args, ulong steamID = 0) {
+	public async Task<string?> OnBotCommand(Bot bot, EBotUserAccess access, string message, string[] args, ulong steamID = 0, CancellationToken cancellationToken = default) {
 		ArgumentNullException.ThrowIfNull(bot);
 		ArgumentNullException.ThrowIfNull(args);
 
@@ -754,7 +708,7 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 		}
 
 		switch (args[0].ToUpperInvariant()) {
-			case "NOTIFYTEST" when access >= EAccess.Master:
+			case "NOTIFYTEST" when access >= EBotUserAccess.Master:
 				return await SendTestAsync(bot).ConfigureAwait(false);
 			default:
 				return null;
