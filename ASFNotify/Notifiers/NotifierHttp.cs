@@ -45,7 +45,7 @@ internal static class NotifierHttp {
 			endpoint,
 			headers,
 			content,
-			requestOptions: WebBrowser.ERequestOptions.ReturnClientErrors | WebBrowser.ERequestOptions.ReturnServerErrors,
+			requestOptions: EWebRequestOptions.ReturnClientErrors | EWebRequestOptions.ReturnServerErrors,
 			maxTries: 1,
 			cancellationToken: cancellationToken
 		).ConfigureAwait(false);
