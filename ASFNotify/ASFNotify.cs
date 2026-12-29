@@ -291,6 +291,10 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 
 		CancellationTokenSource cts = new();
 
+		// Taken now, not inside the task: a cancel can dispose the source before the task even starts, and
+		// reading cts.Token would then throw. The token itself stays valid and simply reports the cancel.
+		CancellationToken token = cts.Token;
+
 		// The first disconnect starts the clock; later ones inside the window don't extend it.
 		if (!PendingDisconnects.TryAdd(bot.BotName, cts)) {
 			cts.Dispose();
@@ -300,7 +304,7 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 
 		_ = Task.Run(async () => {
 			try {
-				await Task.Delay(TimeSpan.FromSeconds(DisconnectDebounceSeconds), cts.Token).ConfigureAwait(false);
+				await Task.Delay(TimeSpan.FromSeconds(DisconnectDebounceSeconds), token).ConfigureAwait(false);
 
 				// Still wanted online, still not online: a real outage rather than a blip.
 				if (bot.KeepRunning && !bot.IsConnectedAndLoggedOn && Report(bot, EEventType.Disconnected, ENotificationPriority.High, $"Bot {bot.BotName} was disconnected from Steam and has not come back for {DisconnectDebounceSeconds / 60} minutes. Reason: {reason}.", reason: reason.ToString())) {
@@ -379,6 +383,7 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 	// pause, a stop command, or the account being used elsewhere.
 	private void ScheduleFarmingStoppedReport(Bot bot) {
 		CancellationTokenSource cts = new();
+		CancellationToken token = cts.Token; // before the task starts, see ScheduleDisconnectedReport
 
 		if (!PendingFarmingStops.TryAdd(bot.BotName, cts)) {
 			cts.Dispose();
@@ -388,7 +393,7 @@ internal sealed class ASFNotify : IASF, IBot, IBotConnection, IBotCardsFarmerInf
 
 		_ = Task.Run(async () => {
 			try {
-				await Task.Delay(TimeSpan.FromSeconds(FarmingStoppedHoldSeconds), cts.Token).ConfigureAwait(false);
+				await Task.Delay(TimeSpan.FromSeconds(FarmingStoppedHoldSeconds), token).ConfigureAwait(false);
 
 				// The hold alone isn't enough: ASF legitimately takes longer than the hold between Stopped
 				// and the follow-up Started/Finished (badge re-scans, loot on finish). So only the states
