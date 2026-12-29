@@ -3,6 +3,14 @@
 All notable changes to ASFNotify are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/); the version numbers match the plugin's assembly version.
 
+## [2.0.0.1] – 2026-12-29
+
+### Fixed
+- **No more `ObjectDisposedException` when a pending report is cancelled right away.** "Disconnected" and
+  "farming stopped" are held back briefly before they are sent. If the bot reconnected or farming resumed
+  before that wait had even started, ASF logged `The CancellationTokenSource has been disposed` as a fatal
+  unobserved exception. No notification was lost, the report was being cancelled anyway. (#2)
+
 ## [2.0.0.0] – 2026-12-06
 
 Ported to ArchiSteamFarm V7. V7 reworked the plugin API, so this release only runs on V7 and 1.4.x
